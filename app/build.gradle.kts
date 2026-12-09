@@ -23,6 +23,9 @@ android {
 
     buildTypes {
         release {
+            // 用 debug 签名，让 GitHub 自动打包的 APK 能直接安装；
+            // 以后上架应用商店时再换正式签名。
+            signingConfig = signingConfigs.getByName("debug")
             isMinifyEnabled = false
             proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro")
         }

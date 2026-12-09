@@ -14,6 +14,10 @@
 - Room 本地数据库
 - 词库数据打包在 `app/src/main/assets/cet4_words.json` 和 `cet6_words.json`
 
+## 下载安装
+
+到 [Releases](https://github.com/sshhqq/Cet6WordDaily/releases) 下载最新 APK，直接安装即可。每次代码更新都会自动打包发布新版本。
+
 ## 构建
 
 用 Android Studio 打开本项目，同步 Gradle 后运行 `app` 模块即可。
