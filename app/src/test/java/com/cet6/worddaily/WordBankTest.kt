@@ -60,7 +60,7 @@ class HistoryBuilderTest {
         val today = LocalDate.of(2026, 12, 9)
         val install = today.minusDays(2)
         val records = mapOf(
-            bank.wordAt(0).id to StudyRecord(0, "2026-12-07", StudyStatus.MASTERED.code, 0L)
+            bank.wordAt(0).id to StudyRecord("CET6", 0, "2026-12-07", StudyStatus.MASTERED.code, 0L)
         )
 
         val items = HistoryBuilder.build(bank, install, today, records)
