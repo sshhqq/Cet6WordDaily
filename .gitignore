@@ -1,0 +1,17 @@
+# Gradle
+.gradle/
+build/
+local.properties
+
+# Android Studio / IntelliJ
+.idea/
+*.iml
+captures/
+
+# 签名文件
+*.jks
+*.keystore
+
+# 系统文件
+.DS_Store
+Thumbs.db

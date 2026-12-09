@@ -1,0 +1,2 @@
+-keep class com.cet6.worddaily.data.** { *; }
+-keepclassmembers class * extends androidx.room.RoomDatabase { *; }
