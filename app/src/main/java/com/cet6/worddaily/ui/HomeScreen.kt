@@ -24,10 +24,14 @@ import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ElevatedCard
+import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.LinearProgressIndicator
+import androidx.compose.material3.SegmentedButton
+import androidx.compose.material3.SegmentedButtonDefaults
+import androidx.compose.material3.SingleChoiceSegmentedButtonRow
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -38,6 +42,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
+import com.cet6.worddaily.data.BankType
 import com.cet6.worddaily.data.StudyStatus
 import com.cet6.worddaily.data.Word
 import com.cet6.worddaily.ui.components.TtsSpeaker
@@ -55,6 +60,8 @@ private val dateFormatter: DateTimeFormatter =
 @Composable
 fun HomeScreen(
     state: HomeUiState,
+    bankType: BankType,
+    onBankSelected: (BankType) -> Unit,
     speaker: TtsSpeaker,
     onStatusClick: (Word, LocalDate, StudyStatus, StudyStatus) -> Unit,
     onToggleMeaning: () -> Unit,
@@ -67,7 +74,7 @@ fun HomeScreen(
             .padding(horizontal = 20.dp, vertical = 16.dp),
         verticalArrangement = Arrangement.spacedBy(16.dp)
     ) {
-        Header(state = state)
+        Header(state = state, bankType = bankType, onBankSelected = onBankSelected)
 
         val word = state.word
         if (state.loading || word == null) {
@@ -102,8 +109,13 @@ fun HomeScreen(
 }
 
 @Composable
-private fun Header(state: HomeUiState) {
-    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+private fun Header(
+    state: HomeUiState,
+    bankType: BankType,
+    onBankSelected: (BankType) -> Unit
+) {
+    Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+        BankSwitcher(bankType = bankType, onBankSelected = onBankSelected)
         Text(
             text = state.date.format(dateFormatter),
             style = MaterialTheme.typography.titleLarge,
@@ -111,13 +123,36 @@ private fun Header(state: HomeUiState) {
         )
         Text(
             text = if (state.bankSize > 0) {
-                "第 ${state.cycle} 轮 · 今日第 ${state.position} / ${state.bankSize} 词"
+                "${bankType.label}词库 · 第 ${state.cycle} 轮 · 今日第 ${state.position} / ${state.bankSize} 词"
             } else {
                 "正在加载词库…"
             },
             style = MaterialTheme.typography.bodyMedium,
             color = MaterialTheme.colorScheme.onSurfaceVariant
         )
+    }
+}
+
+/** 四级 / 六级词库切换。 */
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun BankSwitcher(
+    bankType: BankType,
+    onBankSelected: (BankType) -> Unit
+) {
+    SingleChoiceSegmentedButtonRow(modifier = Modifier.fillMaxWidth()) {
+        BankType.entries.forEachIndexed { index, type ->
+            SegmentedButton(
+                selected = bankType == type,
+                onClick = { onBankSelected(type) },
+                shape = SegmentedButtonDefaults.itemShape(
+                    index = index,
+                    count = BankType.entries.size
+                )
+            ) {
+                Text(text = "${type.label}词库")
+            }
+        }
     }
 }
 

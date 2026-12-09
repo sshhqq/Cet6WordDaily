@@ -6,6 +6,7 @@ import androidx.lifecycle.viewModelScope
 import androidx.lifecycle.viewmodel.initializer
 import androidx.lifecycle.viewmodel.viewModelFactory
 import com.cet6.worddaily.Cet6Application
+import com.cet6.worddaily.data.BankType
 import com.cet6.worddaily.data.DailyScheduler
 import com.cet6.worddaily.data.HistoryBuilder
 import com.cet6.worddaily.data.HistoryItem
@@ -60,17 +61,20 @@ class MainViewModel(private val repository: StudyRepository) : ViewModel() {
 
     val historyFilter: StateFlow<HistoryFilter> = filter.asStateFlow()
 
+    /** 当前词库（四级 / 六级）。 */
+    val bankType: StateFlow<BankType> = repository.bankType
+
     val homeState: StateFlow<HomeUiState> = combine(
         repository.bank,
         repository.today,
         repository.records,
-        meaningHidden
-    ) { bank, today, records, hidden ->
+        meaningHidden,
+        repository.anchor
+    ) { bank, today, records, hidden, anchor ->
         if (bank == null) {
             HomeUiState(loading = true, date = today, meaningHidden = hidden)
         } else {
-            // 锚点 = 首次安装日期：安装当天就是词库第 1 个词
-            val anchor = repository.installDate
+            // 锚点 = 第一次打开该词库的日期：当天就是词库第 1 个词
             val word = DailyScheduler.wordOf(today, anchor, bank)
             val mastered = records.values.count { it.studyStatus == StudyStatus.MASTERED }
             val notMastered = records.values.count { it.studyStatus == StudyStatus.NOT_MASTERED }
@@ -94,12 +98,13 @@ class MainViewModel(private val repository: StudyRepository) : ViewModel() {
         repository.bank,
         repository.today,
         repository.records,
-        filter
-    ) { bank, today, records, currentFilter ->
+        filter,
+        repository.anchor
+    ) { bank, today, records, currentFilter, anchor ->
         if (bank == null) {
             emptyList()
         } else {
-            HistoryBuilder.build(bank, repository.installDate, today, records)
+            HistoryBuilder.build(bank, anchor, today, records)
                 .filter { currentFilter.matches(it.status) }
         }
     }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
@@ -126,6 +131,11 @@ class MainViewModel(private val repository: StudyRepository) : ViewModel() {
 
     fun setFilter(value: HistoryFilter) {
         filter.value = value
+    }
+
+    /** 切换四级 / 六级词库。 */
+    fun onBankSelected(type: BankType) {
+        viewModelScope.launch { repository.selectBank(type) }
     }
 
     fun toggleMeaningHidden() {

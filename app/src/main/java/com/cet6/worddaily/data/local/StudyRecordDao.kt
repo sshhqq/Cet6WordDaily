@@ -12,19 +12,19 @@ interface StudyRecordDao {
     @Query("SELECT * FROM study_records ORDER BY date DESC, wordId DESC")
     fun observeAll(): Flow<List<StudyRecord>>
 
-    @Query("SELECT * FROM study_records WHERE wordId = :wordId LIMIT 1")
-    suspend fun findByWordId(wordId: Int): StudyRecord?
+    @Query("SELECT * FROM study_records WHERE bank = :bank AND wordId = :wordId LIMIT 1")
+    suspend fun findByWordId(bank: String, wordId: Int): StudyRecord?
 
     @Upsert
     suspend fun upsert(record: StudyRecord)
 
-    @Query("DELETE FROM study_records WHERE wordId = :wordId")
-    suspend fun deleteByWordId(wordId: Int)
+    @Query("DELETE FROM study_records WHERE bank = :bank AND wordId = :wordId")
+    suspend fun deleteByWordId(bank: String, wordId: Int)
 
     /** 清空全部标记，仅用于调度规则变更时的版本迁移。 */
     @Query("DELETE FROM study_records")
     suspend fun deleteAll()
 
-    @Query("SELECT COUNT(*) FROM study_records WHERE status = :status")
-    fun countByStatus(status: Int): Flow<Int>
+    @Query("SELECT COUNT(*) FROM study_records WHERE bank = :bank AND status = :status")
+    fun countByStatus(bank: String, status: Int): Flow<Int>
 }

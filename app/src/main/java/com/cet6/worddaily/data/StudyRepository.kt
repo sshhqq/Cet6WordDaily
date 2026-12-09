@@ -7,12 +7,15 @@ import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
-import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.combine
 import java.time.LocalDate
 
 /**
- * 数据仓库：对外暴露「词库 / 今天 / 学习记录」三股数据流，
+ * 数据仓库：对外暴露「当前词库 / 词库内容 / 锚点 / 今天 / 学习记录」几股数据流，
  * 屏蔽 assets 读取、Room 读写和 SharedPreferences 细节。
+ *
+ * 四级、六级两个词库各自独立：各自的锚点（第一次打开该词库的日期）、
+ * 各自的学习标记，切换词库互不影响。
  */
 class StudyRepository(
     context: Context,
@@ -22,24 +25,40 @@ class StudyRepository(
     private val appContext = context.applicationContext
     private val prefs = appContext.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
 
+    /** 当前选中的词库；老用户默认六级，保持升级前行为不变。 */
+    private val _bankType = MutableStateFlow(
+        BankType.fromName(prefs.getString(KEY_BANK_TYPE, null))
+    )
+    val bankType: StateFlow<BankType> = _bankType.asStateFlow()
+
     private val _bank = MutableStateFlow<WordBank?>(null)
     val bank: StateFlow<WordBank?> = _bank.asStateFlow()
+
+    /** 当前词库的锚点：第一次打开该词库的日期，当天 = 第 1 个词。 */
+    private val _anchor = MutableStateFlow(anchorFor(_bankType.value))
+    val anchor: StateFlow<LocalDate> = _anchor.asStateFlow()
 
     private val _today = MutableStateFlow(LocalDate.now())
 
     /** 当前本机日期。跨零点、用户改时间、时区变化时都会被刷新。 */
     val today: StateFlow<LocalDate> = _today.asStateFlow()
 
-    /** 所有学习记录，key 为 wordId。 */
+    /** 当前词库的学习记录，key 为 wordId。 */
     val records: Flow<Map<Int, StudyRecord>> =
-        dao.observeAll().map { list -> list.associateBy { it.wordId } }
+        combine(_bankType, dao.observeAll()) { type, list ->
+            list.filter { it.bank == type.name }.associateBy { it.wordId }
+        }
 
-    /** 首次安装日期：既是历史回放的起点，也是每日选词的锚点（安装当天 = 第 1 个词）。 */
-    val installDate: LocalDate by lazy {
-        val saved = prefs.getLong(KEY_INSTALL_EPOCH_DAY, Long.MIN_VALUE)
-        if (saved == Long.MIN_VALUE) {
+    /**
+     * 某个词库的锚点。六级沿用旧版本的安装日期 key，老用户的进度不变；
+     * 四级用自己的 key，第一次切过去时写入当天，从第 1 个词开始。
+     */
+    private fun anchorFor(type: BankType): LocalDate {
+        val key = if (type == BankType.CET6) KEY_INSTALL_EPOCH_DAY else KEY_ANCHOR_CET4
+        val saved = prefs.getLong(key, Long.MIN_VALUE)
+        return if (saved == Long.MIN_VALUE) {
             val now = LocalDate.now()
-            prefs.edit().putLong(KEY_INSTALL_EPOCH_DAY, now.toEpochDay()).apply()
+            prefs.edit().putLong(key, now.toEpochDay()).apply()
             now
         } else {
             LocalDate.ofEpochDay(saved)
@@ -61,11 +80,21 @@ class StudyRepository(
         }
     }
 
-    /** 词库只加载一次，进程内复用。 */
+    /** 加载当前词库；已加载则直接复用。 */
     suspend fun ensureBankLoaded() {
         if (_bank.value == null) {
-            _bank.value = WordBank.load(appContext)
+            _bank.value = WordBank.load(appContext, _bankType.value)
         }
+    }
+
+    /** 切换词库：保存选择、换锚点、重新加载词库内容。 */
+    suspend fun selectBank(type: BankType) {
+        if (type == _bankType.value && _bank.value != null) return
+        prefs.edit().putString(KEY_BANK_TYPE, type.name).apply()
+        _bankType.value = type
+        _anchor.value = anchorFor(type)
+        _bank.value = null
+        _bank.value = WordBank.load(appContext, type)
     }
 
     /** 重新读取本机日期；幂等，日期没变时不会触发下游更新。 */
@@ -74,14 +103,16 @@ class StudyRepository(
     }
 
     /**
-     * 给某个单词打标记。传 [StudyStatus.UNMARKED] 表示取消标记（删除记录）。
+     * 给当前词库的某个单词打标记。传 [StudyStatus.UNMARKED] 表示取消标记（删除记录）。
      */
     suspend fun setStatus(wordId: Int, date: LocalDate, status: StudyStatus) {
+        val bank = _bankType.value.name
         if (status == StudyStatus.UNMARKED) {
-            dao.deleteByWordId(wordId)
+            dao.deleteByWordId(bank, wordId)
         } else {
             dao.upsert(
                 StudyRecord(
+                    bank = bank,
                     wordId = wordId,
                     date = date.toString(),
                     status = status.code,
@@ -94,6 +125,8 @@ class StudyRepository(
     private companion object {
         const val PREFS_NAME = "cet6_word_daily_prefs"
         const val KEY_INSTALL_EPOCH_DAY = "install_epoch_day"
+        const val KEY_ANCHOR_CET4 = "anchor_cet4_epoch_day"
+        const val KEY_BANK_TYPE = "bank_type"
         const val KEY_SCHEDULER_VERSION = "scheduler_version"
         const val SCHEDULER_VERSION = 2
     }

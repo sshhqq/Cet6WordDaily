@@ -29,6 +29,7 @@ private enum class Tab(val title: String) {
 @Composable
 fun Cet6App(viewModel: MainViewModel = viewModel(factory = MainViewModel.Factory)) {
     val homeState by viewModel.homeState.collectAsStateWithLifecycle()
+    val bankType by viewModel.bankType.collectAsStateWithLifecycle()
     val history by viewModel.history.collectAsStateWithLifecycle()
     val filter by viewModel.historyFilter.collectAsStateWithLifecycle()
     var selectedTab by rememberSaveable { mutableIntStateOf(0) }
@@ -62,6 +63,8 @@ fun Cet6App(viewModel: MainViewModel = viewModel(factory = MainViewModel.Factory
             if (selectedTab == Tab.TODAY.ordinal) {
                 HomeScreen(
                     state = homeState,
+                    bankType = bankType,
+                    onBankSelected = viewModel::onBankSelected,
                     speaker = speaker,
                     onStatusClick = { word, date, target, current ->
                         viewModel.onStatusClick(word, date, target, current)
