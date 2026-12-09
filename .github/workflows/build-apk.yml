@@ -1,0 +1,53 @@
+name: Build APK
+
+# 每次推送到 main 自动打包，也可以手动触发。
+# 打包成功后 APK 会发布到 Releases，直接点链接就能下载安装。
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Set up JDK 17
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+
+      # 仓库里没有 gradle-wrapper.jar，直接用指定版本的 Gradle。
+      - name: Set up Gradle
+        uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '8.11.1'
+
+      - name: Run unit tests
+        run: gradle testDebugUnitTest --stacktrace
+
+      - name: Build release APK
+        run: gradle assembleRelease --stacktrace
+
+      - name: Prepare APK file
+        id: apk
+        run: |
+          VERSION=$(grep -oP 'versionName = "\K[^"]+' app/build.gradle.kts)
+          cp app/build/outputs/apk/release/app-release.apk "Cet6WordDaily-v${VERSION}.apk"
+          echo "version=${VERSION}" >> "$GITHUB_OUTPUT"
+          echo "file=Cet6WordDaily-v${VERSION}.apk" >> "$GITHUB_OUTPUT"
+
+      - name: Publish to Releases
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release create "build-${{ github.run_number }}" \
+            "${{ steps.apk.outputs.file }}" \
+            --title "每日一词 v${{ steps.apk.outputs.version }} (build ${{ github.run_number }})" \
+            --notes "自动打包的 APK，下载后直接安装即可（覆盖安装，数据保留）。"
