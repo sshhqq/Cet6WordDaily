@@ -91,7 +91,7 @@ fun HomeScreen(
                             onBankSelected(banks[(index - 1 + banks.size) % banks.size])
                         }
                     },
-                    onHorizontalDragChange = { _, dragAmount -> totalDrag += dragAmount }
+                    onHorizontalDrag = { _, dragAmount -> totalDrag += dragAmount }
                 )
             }
             .padding(horizontal = 20.dp, vertical = 16.dp),
