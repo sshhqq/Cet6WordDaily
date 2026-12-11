@@ -50,8 +50,10 @@ import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
+import androidx.compose.runtime.produceState
 import coil.compose.AsyncImage
 import com.cet6.worddaily.data.BankType
+import com.cet6.worddaily.data.ConcreteWords
 import com.cet6.worddaily.data.resolveWordImageUrl
 import com.cet6.worddaily.data.StudyStatus
 import com.cet6.worddaily.data.Word
@@ -72,6 +74,12 @@ fun HomeScreen(
     onToggleMeaning: () -> Unit,
     modifier: Modifier = Modifier
 ) {
+    // 具象词表只加载一次：抽象词不配图，加载完成前也不显示配图框。
+    val context = LocalContext.current
+    produceState<Set<String>?>(initialValue = null) {
+        value = ConcreteWords.load(context)
+    }
+
     // 左右滑动切换词库：横向滑动超过 100px 换一个词库；纵向滑动仍归页面滚动，
     // 按钮点击不受影响。两个词库来回切。
     val banks = BankType.entries
@@ -112,6 +120,7 @@ fun HomeScreen(
         } else {
             WordCard(
                 word = word,
+                showImage = ConcreteWords.isConcrete(word.word),
                 meaningHidden = state.meaningHidden,
                 onToggleMeaning = onToggleMeaning,
                 onSpeakWord = { speaker.speak(word.word) },
@@ -152,6 +161,7 @@ private fun Header(
 @Composable
 private fun WordCard(
     word: Word,
+    showImage: Boolean,
     meaningHidden: Boolean,
     onToggleMeaning: () -> Unit,
     onSpeakWord: () -> Unit,
@@ -167,39 +177,21 @@ private fun WordCard(
             modifier = Modifier.padding(24.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp)
         ) {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(12.dp),
-                verticalAlignment = Alignment.Top
-            ) {
-                Column(
-                    modifier = Modifier.weight(1f),
-                    verticalArrangement = Arrangement.spacedBy(12.dp)
+            // 具象词：单词 + 音标在左，配图在右；抽象词：不显示配图框，
+            // 单词和音标占满卡片宽度。
+            if (showImage) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(12.dp),
+                    verticalAlignment = Alignment.Top
                 ) {
-                    Text(
-                        text = word.word,
-                        style = MaterialTheme.typography.displayMedium,
-                        color = MaterialTheme.colorScheme.onSurface
-                    )
-
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        Text(
-                            text = word.phonetic,
-                            style = MaterialTheme.typography.titleMedium,
-                            color = MaterialTheme.colorScheme.primary
-                        )
-                        Spacer(modifier = Modifier.size(4.dp))
-                        IconButton(onClick = onSpeakWord) {
-                            Icon(
-                                imageVector = Icons.AutoMirrored.Rounded.VolumeUp,
-                                contentDescription = "朗读单词",
-                                tint = MaterialTheme.colorScheme.primary
-                            )
-                        }
+                    Box(modifier = Modifier.weight(1f)) {
+                        WordHead(word = word, onSpeakWord = onSpeakWord)
                     }
+                    WordImage(word = word)
                 }
-
-                WordImage(word = word)
+            } else {
+                WordHead(word = word, onSpeakWord = onSpeakWord)
             }
 
             HorizontalDivider()
@@ -261,8 +253,40 @@ private fun WordCard(
     }
 }
 
+/** 单词 + 音标（卡片顶部；具象词在左列，抽象词占满卡片宽度）。 */
+@Composable
+private fun WordHead(
+    word: Word,
+    onSpeakWord: () -> Unit
+) {
+    Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        Text(
+            text = word.word,
+            style = MaterialTheme.typography.displayMedium,
+            color = MaterialTheme.colorScheme.onSurface
+        )
+
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Text(
+                text = word.phonetic,
+                style = MaterialTheme.typography.titleMedium,
+                color = MaterialTheme.colorScheme.primary
+            )
+            Spacer(modifier = Modifier.size(4.dp))
+            IconButton(onClick = onSpeakWord) {
+                Icon(
+                    imageVector = Icons.AutoMirrored.Rounded.VolumeUp,
+                    contentDescription = "朗读单词",
+                    tint = MaterialTheme.colorScheme.primary
+                )
+            }
+        }
+    }
+}
+
 /**
- * 单词配图（卡片右上角，140x180dp，圆角）。
+ * 单词配图（卡片右上角，140x180dp，圆角）。只有具象词会走到这里
+ * （见 [ConcreteWords]）；抽象词不显示配图框。
  * 地址来自 [resolveWordImageUrl]：词库有 "img" 就用它，没有就联网
  * 按单词名搜一张真实图片。解析中显示加载圈，失败显示「暂无图片」；
  * 图片不打包进 App。
