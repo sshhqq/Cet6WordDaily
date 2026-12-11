@@ -9,6 +9,7 @@ package com.cet6.worddaily.data
  * @param meaning   中文释义（含词性）
  * @param example   英文例句
  * @param exampleCn 例句中文翻译
+ * @param imageUrl  单词配图地址（可选；JSON 字段 "img"，缺省为 null 时用单词名拼联网占位图）
  */
 data class Word(
     val id: Int,
@@ -16,5 +17,6 @@ data class Word(
     val phonetic: String,
     val meaning: String,
     val example: String,
-    val exampleCn: String
+    val exampleCn: String,
+    val imageUrl: String? = null
 )

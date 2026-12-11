@@ -1,12 +1,15 @@
 package com.cet6.worddaily.ui
 
+import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.detectHorizontalDragGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
@@ -20,29 +23,36 @@ import androidx.compose.material.icons.rounded.ErrorOutline
 import androidx.compose.material.icons.rounded.RecordVoiceOver
 import androidx.compose.material.icons.rounded.Visibility
 import androidx.compose.material.icons.rounded.VisibilityOff
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ElevatedCard
-import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.LinearProgressIndicator
-import androidx.compose.material3.SegmentedButton
-import androidx.compose.material3.SegmentedButtonDefaults
-import androidx.compose.material3.SingleChoiceSegmentedButtonRow
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
+import coil.compose.AsyncImage
 import com.cet6.worddaily.data.BankType
+import com.cet6.worddaily.data.resolveWordImageUrl
 import com.cet6.worddaily.data.StudyStatus
 import com.cet6.worddaily.data.Word
 import com.cet6.worddaily.ui.components.TtsSpeaker
@@ -50,11 +60,6 @@ import com.cet6.worddaily.ui.components.TtsState
 import com.cet6.worddaily.ui.components.openTtsSettings
 import com.cet6.worddaily.ui.components.statusColors
 import java.time.LocalDate
-import java.time.format.DateTimeFormatter
-import java.util.Locale
-
-private val dateFormatter: DateTimeFormatter =
-    DateTimeFormatter.ofPattern("yyyy年M月d日 EEEE", Locale.CHINA)
 
 /** 首页：今天的单词 + 释义 + 例句 + 掌握状态。 */
 @Composable
@@ -67,14 +72,32 @@ fun HomeScreen(
     onToggleMeaning: () -> Unit,
     modifier: Modifier = Modifier
 ) {
+    // 左右滑动切换词库：横向滑动超过 100px 换一个词库；纵向滑动仍归页面滚动，
+    // 按钮点击不受影响。两个词库来回切。
+    val banks = BankType.entries
     Column(
         modifier = modifier
             .fillMaxSize()
             .verticalScroll(rememberScrollState())
+            .pointerInput(bankType) {
+                var totalDrag = 0f
+                detectHorizontalDragGestures(
+                    onDragStart = { totalDrag = 0f },
+                    onDragEnd = {
+                        val index = banks.indexOf(bankType)
+                        if (totalDrag < -100f) {
+                            onBankSelected(banks[(index + 1) % banks.size])
+                        } else if (totalDrag > 100f) {
+                            onBankSelected(banks[(index - 1 + banks.size) % banks.size])
+                        }
+                    },
+                    onHorizontalDragChange = { _, dragAmount -> totalDrag += dragAmount }
+                )
+            }
             .padding(horizontal = 20.dp, vertical = 16.dp),
         verticalArrangement = Arrangement.spacedBy(16.dp)
     ) {
-        Header(state = state, bankType = bankType, onBankSelected = onBankSelected)
+        Header(state = state, bankType = bankType)
 
         val word = state.word
         if (state.loading || word == null) {
@@ -111,49 +134,19 @@ fun HomeScreen(
 @Composable
 private fun Header(
     state: HomeUiState,
-    bankType: BankType,
-    onBankSelected: (BankType) -> Unit
+    bankType: BankType
 ) {
-    Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-        BankSwitcher(bankType = bankType, onBankSelected = onBankSelected)
-        Text(
-            text = state.date.format(dateFormatter),
-            style = MaterialTheme.typography.titleLarge,
-            color = MaterialTheme.colorScheme.onSurface
-        )
-        Text(
-            text = if (state.bankSize > 0) {
-                "${bankType.label}词库 · 第 ${state.cycle} 轮 · 今日第 ${state.position} / ${state.bankSize} 词"
-            } else {
-                "正在加载词库…"
-            },
-            style = MaterialTheme.typography.bodyMedium,
-            color = MaterialTheme.colorScheme.onSurfaceVariant
-        )
-    }
-}
-
-/** 四级 / 六级词库切换。 */
-@OptIn(ExperimentalMaterial3Api::class)
-@Composable
-private fun BankSwitcher(
-    bankType: BankType,
-    onBankSelected: (BankType) -> Unit
-) {
-    SingleChoiceSegmentedButtonRow(modifier = Modifier.fillMaxWidth()) {
-        BankType.entries.forEachIndexed { index, type ->
-            SegmentedButton(
-                selected = bankType == type,
-                onClick = { onBankSelected(type) },
-                shape = SegmentedButtonDefaults.itemShape(
-                    index = index,
-                    count = BankType.entries.size
-                )
-            ) {
-                Text(text = "${type.label}词库")
-            }
-        }
-    }
+    // 顶部切换器和日期已按用户要求去掉：词库改用左右滑动切换，
+    // 下面这行进度提示保留。
+    Text(
+        text = if (state.bankSize > 0) {
+            "${bankType.label}词库 · 第 ${state.cycle} 轮 · 今日第 ${state.position} / ${state.bankSize} 词"
+        } else {
+            "正在加载词库…"
+        },
+        style = MaterialTheme.typography.bodyMedium,
+        color = MaterialTheme.colorScheme.onSurfaceVariant
+    )
 }
 
 @Composable
@@ -174,26 +167,39 @@ private fun WordCard(
             modifier = Modifier.padding(24.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp)
         ) {
-            Text(
-                text = word.word,
-                style = MaterialTheme.typography.displayMedium,
-                color = MaterialTheme.colorScheme.onSurface
-            )
-
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Text(
-                    text = word.phonetic,
-                    style = MaterialTheme.typography.titleMedium,
-                    color = MaterialTheme.colorScheme.primary
-                )
-                Spacer(modifier = Modifier.size(4.dp))
-                IconButton(onClick = onSpeakWord) {
-                    Icon(
-                        imageVector = Icons.AutoMirrored.Rounded.VolumeUp,
-                        contentDescription = "朗读单词",
-                        tint = MaterialTheme.colorScheme.primary
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(12.dp),
+                verticalAlignment = Alignment.Top
+            ) {
+                Column(
+                    modifier = Modifier.weight(1f),
+                    verticalArrangement = Arrangement.spacedBy(12.dp)
+                ) {
+                    Text(
+                        text = word.word,
+                        style = MaterialTheme.typography.displayMedium,
+                        color = MaterialTheme.colorScheme.onSurface
                     )
+
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Text(
+                            text = word.phonetic,
+                            style = MaterialTheme.typography.titleMedium,
+                            color = MaterialTheme.colorScheme.primary
+                        )
+                        Spacer(modifier = Modifier.size(4.dp))
+                        IconButton(onClick = onSpeakWord) {
+                            Icon(
+                                imageVector = Icons.AutoMirrored.Rounded.VolumeUp,
+                                contentDescription = "朗读单词",
+                                tint = MaterialTheme.colorScheme.primary
+                            )
+                        }
+                    }
                 }
+
+                WordImage(word = word)
             }
 
             HorizontalDivider()
@@ -250,6 +256,54 @@ private fun WordCard(
                 )
                 Spacer(modifier = Modifier.size(6.dp))
                 Text(text = "朗读例句")
+            }
+        }
+    }
+}
+
+/**
+ * 单词配图（卡片右上角，140x180dp，圆角）。
+ * 地址来自 [resolveWordImageUrl]：词库有 "img" 就用它，没有就联网
+ * 按单词名搜一张真实图片。解析中显示加载圈，失败显示「暂无图片」；
+ * 图片不打包进 App。
+ */
+@Composable
+private fun WordImage(word: Word) {
+    var imageUrl by remember(word.word) { mutableStateOf<String?>(null) }
+    var failed by remember(word.word) { mutableStateOf(false) }
+    LaunchedEffect(word.word) {
+        failed = false
+        imageUrl = null
+        val resolved = resolveWordImageUrl(word)
+        if (resolved == null) failed = true else imageUrl = resolved
+    }
+    Box(
+        modifier = Modifier
+            .width(140.dp)
+            .height(180.dp)
+            .clip(RoundedCornerShape(16.dp))
+            .background(MaterialTheme.colorScheme.surfaceVariant),
+        contentAlignment = Alignment.Center
+    ) {
+        when {
+            failed -> {
+                Text(
+                    text = "暂无图片",
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+            }
+            imageUrl == null -> {
+                CircularProgressIndicator(modifier = Modifier.size(32.dp))
+            }
+            else -> {
+                AsyncImage(
+                    model = imageUrl,
+                    contentDescription = "单词 ${word.word} 的配图",
+                    modifier = Modifier.fillMaxSize(),
+                    contentScale = ContentScale.Crop,
+                    onError = { failed = true }
+                )
             }
         }
     }

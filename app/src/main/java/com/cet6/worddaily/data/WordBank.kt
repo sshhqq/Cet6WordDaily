@@ -52,7 +52,8 @@ class WordBank private constructor(val words: List<Word>) {
                         phonetic = obj.optString("p"),
                         meaning = obj.getString("m"),
                         example = obj.getString("e"),
-                        exampleCn = obj.optString("c")
+                        exampleCn = obj.optString("c"),
+                        imageUrl = obj.optString("img").takeIf { it.isNotBlank() }
                     )
                 )
             }

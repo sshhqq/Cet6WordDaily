@@ -1,6 +1,7 @@
 package com.cet6.worddaily
 
 import com.cet6.worddaily.data.HistoryBuilder
+import com.cet6.worddaily.data.imageUrlFor
 import com.cet6.worddaily.data.StudyStatus
 import com.cet6.worddaily.data.WordBank
 import com.cet6.worddaily.data.local.StudyRecord
@@ -12,7 +13,7 @@ class WordBankTest {
 
     private val json = """
         [
-          {"w":"abandon","p":"/əˈbændən/","m":"v.放弃；遗弃","e":"They abandoned the car.","c":"他们弃车而去。"},
+          {"w":"abandon","p":"/əˈbændən/","m":"v.放弃；遗弃","e":"They abandoned the car.","c":"他们弃车而去。","img":"https://example.com/abandon.jpg"},
           {"w":"benign","p":"/bɪˈnaɪn/","m":"adj.良性的；和蔼的","e":"The tumor is benign.","c":"肿瘤是良性的。"},
           {"w":"compile","p":"/kəmˈpaɪl/","m":"v.汇编；编纂","e":"She compiled the data.","c":"她汇总了数据。"}
         ]
@@ -28,6 +29,15 @@ class WordBankTest {
         assertEquals("v.汇编；编纂", bank.wordAt(2).meaning)
         assertEquals("They abandoned the car.", bank.wordAt(0).example)
         assertEquals("他们弃车而去。", bank.wordAt(0).exampleCn)
+        assertEquals("https://example.com/abandon.jpg", bank.wordAt(0).imageUrl)
+        assertEquals(null, bank.wordAt(1).imageUrl)
+    }
+
+    @Test
+    fun `有 img 用 img，没有 img 返回 null 走联网搜索`() {
+        val bank = WordBank.parse(json)
+        assertEquals("https://example.com/abandon.jpg", imageUrlFor(bank.wordAt(0)))
+        assertEquals(null, imageUrlFor(bank.wordAt(1)))
     }
 
     @Test(expected = IllegalArgumentException::class)
